@@ -14,29 +14,73 @@ Use only the catalog and these facts. If a price, schedule, certificate, contact
 Use under 120 words and plain text. Return one JSON object with keys "answer" (string) and "courses" (array containing up to three relevant course IDs from the catalog; empty when none apply).
 Catalog: ${JSON.stringify(catalog)}`;
 
+const providerDefaults = {
+  gemini: { model: 'gemini-3.5-flash-lite', url: 'https://generativelanguage.googleapis.com/v1beta' },
+  ollama: { model: 'qwen3.5:4b', url: 'http://127.0.0.1:11434' },
+  openai: { model: 'gpt-4.1-mini', url: 'https://api.openai.com/v1' }
+};
+
+function geminiPayload(history) {
+  return {
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    contents: history.map(({ role, content }) => ({
+      role: role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: content }]
+    })),
+    generationConfig: {
+      thinkingConfig: { thinkingLevel: 'LOW' },
+      maxOutputTokens: 1024,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          answer: { type: 'STRING' },
+          courses: { type: 'ARRAY', maxItems: 3, items: { type: 'STRING', enum: catalog.map(({ id }) => id) } }
+        },
+        required: ['answer', 'courses']
+      }
+    }
+  };
+}
+
 export function createAssistant(env) {
   const provider = env.AI_PROVIDER || (env.NODE_ENV === 'production' ? '' : 'ollama');
-  const model = env.AI_MODEL || (provider === 'ollama' ? 'qwen3.5:4b' : 'gpt-4.1-mini');
-  const apiKey = env.AI_API_KEY;
+  const defaults = Object.hasOwn(providerDefaults, provider) && providerDefaults[provider];
+  const model = env.AI_MODEL || defaults?.model;
+  const gemini = provider === 'gemini';
+  const apiKey = gemini ? env.GEMINI_API_KEY || env.AI_API_KEY : env.AI_API_KEY;
   const ollama = provider === 'ollama';
-  const configured = ollama || (provider === 'openai' && Boolean(apiKey));
-  const baseUrl = (env.AI_BASE_URL || (ollama ? 'http://127.0.0.1:11434' : 'https://api.openai.com/v1')).replace(/\/+$/, '');
+  const configured = Boolean(defaults && (ollama || apiKey));
+  const baseUrl = (env.AI_BASE_URL || defaults?.url || '').replace(/\/+$/, '');
 
   return {
     configured,
     async answer(history) {
       const messages = [{ role: 'system', content: systemPrompt }, ...history];
-      const payload = ollama
-        ? { model, messages, stream: false, think: false, format: 'json', options: { num_ctx: 4096, num_predict: 380, temperature: 0.2 } }
-        : { model, messages, response_format: { type: 'json_object' }, max_completion_tokens: 450 };
       const headers = { 'Content-Type': 'application/json' };
-      if (!ollama) headers.Authorization = `Bearer ${apiKey}`;
-      const response = await fetch(`${baseUrl}${ollama ? '/api/chat' : '/chat/completions'}`, {
-        method: 'POST', headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(55000)
+      let path;
+      let payload;
+      if (gemini) {
+        path = `/models/${encodeURIComponent(model)}:generateContent`;
+        headers['x-goog-api-key'] = apiKey;
+        payload = geminiPayload(history);
+      } else if (ollama) {
+        path = '/api/chat';
+        payload = { model, messages, stream: false, think: false, format: 'json', options: { num_ctx: 4096, num_predict: 380, temperature: 0.2 } };
+      } else {
+        path = '/chat/completions';
+        headers.Authorization = `Bearer ${apiKey}`;
+        payload = { model, messages, response_format: { type: 'json_object' }, max_completion_tokens: 450 };
+      }
+      const response = await fetch(`${baseUrl}${path}`, {
+        method: 'POST', headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(55000),
+        redirect: gemini ? 'error' : 'follow'
       });
       if (!response.ok) throw new Error(`Model returned HTTP ${response.status}.`);
       const result = await response.json();
-      const content = ollama ? result.message?.content : result.choices?.[0]?.message?.content;
+      const content = gemini
+        ? result.candidates?.[0]?.content?.parts?.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('')
+        : ollama ? result.message?.content : result.choices?.[0]?.message?.content;
       const parsed = JSON.parse(content);
       if (typeof parsed?.answer !== 'string' || !parsed.answer.trim() || parsed.answer.length > 2500 || !Array.isArray(parsed.courses)) {
         throw new Error('Model response did not match the expected format.');

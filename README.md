@@ -31,13 +31,16 @@ npm start
 
 Set `ADMIN_ACCESS_CODE` in `.env` to a strong random code before opening the admin view. Keep `.env` private. Open [localhost:4173](http://127.0.0.1:4173/). `npm run dev` restarts the server after source changes. To use a hosted model locally, set `AI_PROVIDER=openai`, `AI_MODEL=gpt-4.1-mini`, and `AI_API_KEY` in `.env`.
 
+For Gemini, set `AI_PROVIDER=gemini`, `AI_MODEL=gemini-3.5-flash-lite`, and `GEMINI_API_KEY` in the server environment. CourseFlow requests `LOW` thinking and structured JSON for course recommendations. [Gemini thinking documentation](https://ai.google.dev/gemini-api/docs/thinking)
+
 | Variable | Purpose |
 | --- | --- |
 | `ADMIN_ACCESS_CODE` | Shared team access code. Required in production with at least 16 characters. |
-| `AI_PROVIDER` | `ollama` for local inference or `openai` for hosted inference. |
-| `AI_MODEL` | Optional model name. The defaults are `qwen3.5:4b` and `gpt-4.1-mini` respectively. |
-| `AI_API_KEY` | Server-side key for the hosted provider. |
-| `AI_BASE_URL` | Optional trusted provider URL. The defaults are `http://127.0.0.1:11434` and `https://api.openai.com/v1` respectively. |
+| `AI_PROVIDER` | `gemini`, `ollama`, or `openai`. |
+| `AI_MODEL` | Optional model override. The defaults are `gemini-3.5-flash-lite`, `qwen3.5:4b`, and `gpt-4.1-mini`, respectively. |
+| `GEMINI_API_KEY` | Server-side Gemini API key. |
+| `AI_API_KEY` | Server-side OpenAI API key. |
+| `AI_BASE_URL` | Optional trusted provider URL override. |
 | `COURSEFLOW_DATA_DIR` | SQLite directory. Falls back to Railway’s volume mount path or `data/`. |
 | `PORT` | HTTP port. The local default is `4173`. |
 
@@ -45,7 +48,7 @@ Set `ADMIN_ACCESS_CODE` in `.env` to a strong random code before opening the adm
 
 1. Create a Railway service from the GitHub repository. The included `Dockerfile` provides Node 24, and `railway.toml` configures `/healthz` as the readiness check.
 2. Attach a persistent volume at `/app/data`. The app detects `RAILWAY_VOLUME_MOUNT_PATH` automatically. Keep the service at one replica with SQLite and in-memory admin sessions. [Railway volume documentation](https://docs.railway.com/volumes)
-3. In the Railway service variables, set `ADMIN_ACCESS_CODE`, `AI_PROVIDER=openai`, `AI_MODEL=gpt-4.1-mini`, and `AI_API_KEY`. For a verified proxy that appends the connecting IP to `X-Forwarded-For`, set `TRUST_PROXY=1` to rate-limit per client. [Railway variables documentation](https://docs.railway.com/variables)
+3. In the Railway service variables, set `ADMIN_ACCESS_CODE`, `AI_PROVIDER=gemini`, and `GEMINI_API_KEY`. For a verified proxy that appends the connecting IP to `X-Forwarded-For`, set `TRUST_PROXY=1` to rate-limit per client. [Railway variables documentation](https://docs.railway.com/variables)
 4. Generate a public HTTPS domain under **Networking**. Check `/healthz`, ask the assistant a real question, submit a fictional inquiry, and verify the admin event. [Railway deployment documentation](https://docs.railway.com/cli/up)
 
 ## Data and access
@@ -67,7 +70,7 @@ npm test
 | `public/` | Browser views for learning, chat, inquiry capture, and admissions |
 | `server.js` | HTTP entry point, static assets, database setup, and learning routes |
 | `admissions.js` | Lead validation, audit workflow, team sessions, and request limits |
-| `assistant.js` | Catalog context, Ollama/OpenAI provider calls, response validation |
+| `assistant.js` | Catalog context, Gemini/Ollama/OpenAI provider calls, response validation |
 | `schema.sql` | SQLite tables and indexes |
 | `test/` | HTTP checks for idempotency, rollback, authorization, provider contract, and original learning features |
 | [`docs/demo-guide.md`](docs/demo-guide.md) | Assessment walkthrough and talking points |

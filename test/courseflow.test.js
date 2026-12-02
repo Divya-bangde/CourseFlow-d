@@ -123,6 +123,41 @@ test('assistant sends catalog context and only returns links for real courses', 
   assert.deepEqual(passed[0].body.messages.slice(1), messages);
 });
 
+test('Gemini uses low thinking and preserves the conversation roles', async t => {
+  const requests = [];
+  const mock = createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    requests.push({ url: req.url, headers: req.headers, body: JSON.parse(raw) });
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ candidates: [{ content: { parts: [
+      { thought: true, text: 'Internal reasoning' },
+      { text: '{"answer":"Start with HTML.","courses":["web"]}' }
+    ] } }] }));
+  });
+  mock.listen(0, '127.0.0.1');
+  await once(mock, 'listening');
+  t.after(() => { mock.close(); mock.closeAllConnections(); });
+  const { request } = await runApp(t, { AI_PROVIDER: 'gemini', AI_MODEL: '', AI_BASE_URL: `http://127.0.0.1:${mock.address().port}/v1beta`, GEMINI_API_KEY: 'test-only' });
+  const messages = [
+    { role: 'user', content: 'Which course covers HTML?' },
+    { role: 'assistant', content: 'Web development essentials covers HTML.' },
+    { role: 'user', content: 'Where should I start?' }
+  ];
+  const result = await request('/api/assistant', { body: { messages } });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, { answer: 'Start with HTML.', sources: [{ id: 'web', title: 'Web development essentials' }] });
+  const [{ url, headers, body }] = requests;
+  assert.equal(url, '/v1beta/models/gemini-3.5-flash-lite:generateContent');
+  assert.equal(headers['x-goog-api-key'], 'test-only');
+  assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
+  assert.equal(body.generationConfig.responseMimeType, 'application/json');
+  assert.match(body.systemInstruction.parts[0].text, /Structure with HTML/);
+  assert.deepEqual(body.contents, messages.map(({ role, content }) => ({
+    role: role === 'assistant' ? 'model' : 'user', parts: [{ text: content }]
+  })));
+});
+
 test('original learning flow stores quizzes and notes', async t => {
   const { request } = await runApp(t);
   const start = await request('/api/bootstrap');

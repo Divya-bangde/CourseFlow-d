@@ -31,7 +31,7 @@
 
     <rect x="909" y="198" width="242" height="133" rx="16" fill="#eee7ff" stroke="#cfc2f1" stroke-width="2"/>
     <text x="933" y="235" font-size="23" font-weight="700">Model provider</text>
-    <text x="933" y="267" font-size="16" fill="#514666">Ollama or OpenAI API</text>
+    <text x="933" y="267" font-size="16" fill="#514666">Gemini, Ollama, or OpenAI</text>
     <text x="933" y="293" font-size="16" fill="#514666">Returns text and course IDs</text>
 
     <rect x="909" y="371" width="242" height="133" rx="16" fill="#e2f5ed" stroke="#bcdfd2" stroke-width="2"/>
