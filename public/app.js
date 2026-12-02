@@ -115,7 +115,8 @@ function dashboard() {
   const first = data.courses[0];
   const result = current && progress(current);
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-  return `${heading('Learning dashboard', 'Pick up where you left off or find your next course.', today)}
+  return `<div class="dashboard-heading">${heading('Learning dashboard', 'Pick up where you left off or find your next course.', today)}
+    ${data.student ? '' : '<a class="button primary dashboard-sign-in" href="#login/student">Student sign-in</a>'}</div>
     <section class="hero"><div class="hero-content"><p class="eyebrow">${current ? 'Continue learning' : 'Featured course'}</p><h2>${current?.title || first.title}</h2><p>${current ? `Up next: ${result.next.title} · ${result.next.minutes} min` : first.description}</p>
     <a class="button hero-button" href="${current ? courseUrl(current, result.next) : courseUrl(first)}">${current ? 'Resume lesson' : 'Explore course'}</a></div>
     <div class="hero-art" aria-hidden="true"><div class="orbit one"></div><div class="orbit two"></div><span class="spark top">✦</span><span class="spark bottom">✧</span><div class="book back"></div><div class="book front"><span></span><span></span><span></span></div></div></section>
