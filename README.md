@@ -15,7 +15,7 @@ CourseFlow is an admissions and learning workspace. It helps a visitor choose a 
 
 ![CourseFlow architecture showing the browser, Node.js API, SQLite, and model provider](docs/courseflow-architecture.svg)
 
-The browser sends JSON to a single Node.js service. The server supplies the model with course metadata and up to seven recent chat messages and accepts structured text plus catalog IDs. Only real catalog IDs appear as course links. Lead records, contact details, and admin data never enter the model prompt. Chat history stays in the current browser tab and is sent on subsequent questions. Ordinary model output may contain mistakes, and the course pages are the source of record.
+The browser sends JSON to a single Node.js service. The server supplies the model with course metadata and up to seven recent chat messages and accepts structured text plus catalog IDs. Only real catalog IDs appear as course links. The model integration has no access to inquiry or admin records. Chat history stays in the current browser tab and is sent on subsequent questions, so visitors should keep personal information out of the chat. Ordinary model output may contain mistakes, and the course pages are the source of record.
 
 Submitting an inquiry writes the lead and `lead.captured` event in one SQLite transaction. The `New` status puts it in the admissions queue immediately. The same request ID can be retried safely, returning the original reference without creating a second lead or event. Status updates verify the previous state and record `lead.status_changed`. The workflow logs submissions for the team to review and follow up manually.
 
