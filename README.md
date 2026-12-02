@@ -2,6 +2,8 @@
 
 CourseFlow is an admissions and learning workspace. It helps a visitor choose a course, records a request for follow-up, and gives the admissions team a queue with a workflow history. Learners can also enroll in sample courses, take knowledge checks, and save lesson notes.
 
+[Download the narrated assessment demo](https://github.com/Divya-bangde/courseflow/releases/download/v1.0.0/courseflow-demo.mp4) or follow the [walkthrough guide](docs/demo-guide.md).
+
 ## What to try
 
 1. Open **AI assistant** and ask which course suits a beginner in web development. The assistant uses the actual catalog and can link to a matching course.
