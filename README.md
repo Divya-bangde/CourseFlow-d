@@ -104,6 +104,10 @@ npx wrangler@4 d1 execute DB --local --file schema.sql
 npx wrangler@4 dev
 ```
 
+## Deploy the Frontend to Vercel
+
+Import this repository into Vercel using the **Other** framework preset, or run `npx vercel@latest deploy --prod` from the project root. The checked-in `vercel.json` serves `public/` and forwards `/api/*` and `/healthz` to the existing cloud Worker. Gemini credentials, the admin code, and data stay with the Worker and D1. Both addresses share the admissions queue. Learner cookies are scoped to the address each visitor uses. [Vercel rewrite documentation](https://vercel.com/docs/routing/rewrites)
+
 ## Deploy to Railway
 
 1. Create a Railway service from this repository. `Dockerfile` targets `node:24-bookworm-slim` and `railway.toml` configures `/healthz` as the health check.
