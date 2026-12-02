@@ -38,6 +38,7 @@ h3 { font-size: 1.12rem; letter-spacing: -.018em; }
 .navigation { display: grid; gap: .35rem; }
 .navigation a { display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; padding: .6rem .7rem; border-radius: .65rem; color: var(--muted); font-size: .94rem; font-weight: 600; }
 .navigation a:hover { background: #f6f4fd; }
+.navigation a[hidden] { display: none; }
 .navigation a[aria-current] { color: var(--accent-dark); background: #eee9ff; }
 .nav-icon { display: inline-grid; width: 1.3rem; place-items: center; font-size: 1.2rem; line-height: 1; }
 .sidebar-footer { display: flex; align-items: center; gap: .65rem; margin-top: auto; padding: .9rem .4rem 0; border-top: 1px solid var(--line); font-size: .88rem; }
@@ -382,6 +383,17 @@ progress::-moz-progress-bar { background: var(--accent); }
 .sign-in-form .form-feedback { margin: 0; }
 .sign-in-submit { width: 100%; min-height: 3rem; transition: background-color .2s ease, box-shadow .2s ease; }
 .sign-in-submit:hover:not(:disabled) { box-shadow: 0 .35rem .9rem #4e32b527; }
+.sign-in-roles { display: grid; gap: .75rem; margin-top: 1.5rem; }
+.sign-in-role { display: flex; align-items: center; gap: .85rem; padding: .8rem; border: 1px solid var(--line); border-radius: .75rem; }
+.sign-in-role:hover { border-color: #b6a6f4; background: #f8f5ff; }
+.sign-in-role strong, .sign-in-role small { display: block; }
+.sign-in-role small { margin-top: .2rem; color: var(--muted); font-size: .875rem; }
+.sign-in-form input[type='email'] { min-height: 3.15rem; padding-inline: .85rem; }
+.password-hint, .sign-in-switch { font-size: .875rem; }
+.sign-in-switch { margin-top: 1rem; }
+.sign-in-switch a:hover { text-decoration: underline; }
+.student-account { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; margin-bottom: 1rem; padding: .8rem 1rem; }
+.student-account p { overflow-wrap: anywhere; }
 .sign-in-back { display: inline-block; margin-top: 1.35rem; }
 .sign-in-back:hover { text-decoration: underline; }
 @keyframes sign-in-enter { from { opacity: 0; transform: translateY(.9rem); } }

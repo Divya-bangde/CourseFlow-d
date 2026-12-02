@@ -49,7 +49,15 @@ function heading(title, subtitle, label = 'Learning workspace') {
   return `<header class="page-heading"><p class="eyebrow">${label}</p><h1>${title}</h1><p>${subtitle}</p></header>`;
 }
 
-const admissions = setupAdmissions({ main, request, escapeHtml, heading, route, announce, courses: () => data.courses });
+async function refreshIdentity(next) {
+  const origin = location.hash;
+  data = await request('bootstrap');
+  if (next && location.hash === origin && next !== origin) location.replace(next);
+  else render();
+}
+
+const admissions = setupAdmissions({ main, request, escapeHtml, heading, route, announce,
+  courses: () => data.courses, student: () => data.student, refreshIdentity });
 
 function art(theme) {
   return `<div class="course-art ${theme}" aria-hidden="true"><div class="art-grid"></div><span class="shape a"></span><span class="shape b"></span><span class="shape c"></span></div>`;
@@ -138,8 +146,9 @@ function catalog() {
 function collection(view) {
   const saved = view === 'saved';
   const courses = data[saved ? 'saved' : 'enrolled'].map(id => data.courses.find(course => course.id === id)).filter(Boolean);
+  const account = !saved && data.student ? `<div class="student-account panel"><p>Signed in as <strong>${escapeHtml(data.student.email)}</strong></p><button class="button secondary" type="button" data-admission-action="student-logout">Sign out</button></div>` : '';
   return heading(saved ? 'Saved courses' : 'My learning', saved ? 'Keep courses you want to explore later.' : 'Resume an enrolled course or revisit a completed lesson.')
-    + (courses.length ? cards(courses) : empty(saved ? 'No saved courses yet' : 'No enrolled courses yet', saved ? 'Use the star on any course to save it here.' : 'Choose a course from the library to start learning.'));
+    + account + (courses.length ? cards(courses) : empty(saved ? 'No saved courses yet' : 'No enrolled courses yet', saved ? 'Use the star on any course to save it here.' : 'Choose a course from the library to start learning.'));
 }
 
 function coursePage(course) {
@@ -172,6 +181,7 @@ function render({ focus = false } = {}) {
   const course = data.courses.find(item => item.id === courseId);
   const lesson = course?.lessons.find(item => item.id === lessonId);
   for (const link of navigation) {
+    if (link.dataset.nav === 'login') link.hidden = Boolean(data.student);
     const active = link.dataset.nav === (view === 'course' ? 'catalog' : view || 'dashboard');
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -227,9 +237,11 @@ main.addEventListener('click', event => {
   }
   if (button.dataset.bookmark) {
     mutate(button, async () => {
+      const profile = data;
       const course = button.dataset.bookmark;
       const saved = !data.saved.includes(course);
       const result = await request('bookmark', { course, saved });
+      if (data !== profile) return;
       data.saved = result.saved;
       if (route()[0] === 'saved') {
         render();
@@ -245,8 +257,10 @@ main.addEventListener('click', event => {
   }
   if (button.dataset.enroll) {
     mutate(button, async () => {
+      const profile = data;
       const course = data.courses.find(item => item.id === button.dataset.enroll);
       const result = await request('enrollment', { course: course.id });
+      if (data !== profile) return;
       data.enrolled = result.enrolled;
       if (button.isConnected) location.hash = courseUrl(course, progress(course).next || course.lessons[0]);
       announce('You’re enrolled.');
@@ -261,13 +275,16 @@ main.addEventListener('submit', event => {
   const values = new FormData(form);
   const [course, lesson] = (form.dataset.note || form.dataset.answer).split('/');
   mutate(form.querySelector('button'), async () => {
+    const profile = data;
     if (form.dataset.note) {
       const result = await request('note', { course, lesson, body: values.get('note') });
+      if (data !== profile) return;
       data.notes = result.notes;
       announce('Notes saved.');
       return;
     }
     const result = await request('answer', { course, lesson, option: Number(values.get('option')) });
+    if (data !== profile) return;
     if (result.correct) {
       data.completed = result.completed;
       if (form.isConnected) {

@@ -30,6 +30,7 @@ CourseFlow is a zero-dependency full-stack **admissions and learning workspace**
 2. Open **Request guidance** and submit a fictional name, an `example.com` email address, and a course interest. Copy the inquiry reference.
 3. Open **Admissions admin** and sign in with the team access code. Inspect the inquiry, verify the **Inquiry captured** event, then transition it from **New** to **Contacted** and inspect the new **Status updated** event.
 4. Open **Course library**, enroll in a course, pass a lesson quiz, and save a note to see the learning dashboard update.
+5. Open **Sign in** and choose **Student** to create an account or **Admin** to open the admissions queue. Student accounts save learning progress across devices. Guest progress is stored separately for the original browser.
 
 ## Architecture
 
@@ -50,6 +51,8 @@ The frontend (`public/`) communicates over JSON with a Web-standard API layer (`
 | `POST /api/bookmark` | Saves or removes a course bookmark |
 | `POST /api/answer` | Evaluates a lesson quiz option and records completion on a correct answer |
 | `POST /api/note` | Creates, updates, or deletes a lesson note |
+| `POST /api/student/register` | Creates and signs in a student account |
+| `POST /api/student/session` and `/api/student/logout` | Signs a student in or revokes their session |
 | `POST /api/assistant` | Sends up to 7 alternating chat turns to the configured LLM provider (rate-limited) |
 | `POST /api/leads` | Validates and idempotently records a guidance inquiry (rate-limited) |
 | `POST /api/admin/session` | Authenticates an admissions admin and sets an expiring `HttpOnly` session cookie |
@@ -83,6 +86,7 @@ Set `ADMIN_ACCESS_CODE` in `.env` before signing in to **Admissions admin** (kee
 | Variable | Purpose |
 | --- | --- |
 | `ADMIN_ACCESS_CODE` | Shared team access code. Required in production with at least 16 characters. |
+| `STUDENT_PASSWORD_PEPPER` | Stable server-only secret used in student password hashing. Required for student sign-in on hosted deployments. |
 | `AI_PROVIDER` | `gemini`, `ollama`, or `openai` (defaults to `ollama` outside production). |
 | `AI_MODEL` | Optional model override. Defaults: `gemini-3.5-flash-lite`, `qwen3.5:4b`, `gpt-4.1-mini`. |
 | `GEMINI_API_KEY` | Server-side Gemini API key. |
@@ -95,12 +99,13 @@ Set `ADMIN_ACCESS_CODE` in `.env` before signing in to **Admissions admin** (kee
 
 ## Cloud Hosting (Cloudflare Workers & D1)
 
-The Sites build (`npm run build:sites`) bundles the static assets and API into `dist/server/index.js` and emits D1 migration SQL (`dist/.openai/drizzle/0000_courseflow.sql`) configured via `.openai/hosting.json`. Configure `NODE_ENV=production`, `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, and `ADMIN_ACCESS_CODE` as environment secrets.
+The Sites build (`npm run build:sites`) bundles the static assets and API into `dist/server/index.js` and emits the D1 migrations configured via `.openai/hosting.json`. Set `NODE_ENV=production` and `AI_PROVIDER=gemini`, and configure `GEMINI_API_KEY`, `ADMIN_ACCESS_CODE`, and `STUDENT_PASSWORD_PEPPER` as environment secrets.
 
 To preview the Worker and local D1 database with Wrangler:
 
 ```powershell
 npx wrangler@4 d1 execute DB --local --file schema.sql
+npx wrangler@4 d1 execute DB --local --file migrations/0001_students.sql
 npx wrangler@4 dev
 ```
 
@@ -112,7 +117,7 @@ Import this repository into Vercel using the **Other** framework preset, or run 
 
 1. Create a Railway service from this repository. `Dockerfile` targets `node:24-bookworm-slim` and `railway.toml` configures `/healthz` as the health check.
 2. Attach a persistent volume at `/app/data` (`RAILWAY_VOLUME_MOUNT_PATH` is detected automatically) and keep the SQLite deployment at one replica ([Railway volumes docs](https://docs.railway.com/volumes)).
-3. Set `ADMIN_ACCESS_CODE`, `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, and `TRUST_PROXY=1` in Railway variables ([Railway variables docs](https://docs.railway.com/variables)).
+3. Set `ADMIN_ACCESS_CODE`, `STUDENT_PASSWORD_PEPPER`, `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, and `TRUST_PROXY=1` in Railway variables ([Railway variables docs](https://docs.railway.com/variables)).
 4. Generate a public HTTPS domain, verify `/healthz`, test the AI assistant, submit a fictional inquiry, and confirm the workflow event in **Admissions admin**.
 
 ## Security & Access Controls

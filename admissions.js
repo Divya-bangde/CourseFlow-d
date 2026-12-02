@@ -1,4 +1,5 @@
 import { courses } from './courses.js';
+import { hash, hex, rateAllowed } from './request-limits.js';
 
 const statuses = ['new', 'contacted', 'closed'];
 const transitions = { new: ['contacted', 'closed'], contacted: ['new', 'closed'], closed: ['new'] };
@@ -22,11 +23,6 @@ export function learnerId(req, res, secure) {
   return learner;
 }
 
-async function hash(value) {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
-  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
 async function matchesCode(actual, expected) {
   const [left, right] = await Promise.all([hash(actual), hash(expected)]);
   let difference = 0;
@@ -45,15 +41,6 @@ export function createAdmissions({ db, assistant, env, send }) {
     const token = cookie(req, adminCookie) || '';
     return /^[0-9a-f]{64}$/.test(token) && Boolean(await db.first(
       'SELECT 1 FROM admin_sessions WHERE token_hash = ? AND expires_at > ?', await hash(token), Date.now()));
-  }
-
-  async function allowed(bucket, subject, max, ms) {
-    const now = Date.now();
-    if (Math.random() < 0.01) await db.run('DELETE FROM request_limits WHERE expires_at <= ?', now);
-    return Boolean(await db.first(`INSERT INTO request_limits(bucket, subject, count, expires_at) VALUES (?, ?, 1, ?)
-      ON CONFLICT(bucket, subject) DO UPDATE SET count = CASE WHEN expires_at <= ? THEN 1 ELSE count + 1 END,
-        expires_at = CASE WHEN expires_at <= ? THEN excluded.expires_at ELSE expires_at END
-      WHERE expires_at <= ? OR count < ? RETURNING count`, bucket, subject, now + ms, now, now, now, max));
   }
 
   function throttled(res, ms) {
@@ -78,7 +65,7 @@ export function createAdmissions({ db, assistant, env, send }) {
       return send(res, 400, { error: 'Reload the page and submit your inquiry again.' });
     }
 
-    if (!await allowed('lead', subject, 8, 60000)) return throttled(res, 60000);
+    if (!await rateAllowed(db, 'lead', subject, 8, 60000)) return throttled(res, 60000);
     const now = new Date().toISOString();
     const inserted = await db.first(`INSERT INTO leads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(request_id) DO NOTHING RETURNING id`, crypto.randomUUID(), requestId, name, email, course, message, channel, 'new', now, now);
@@ -135,8 +122,8 @@ export function createAdmissions({ db, assistant, env, send }) {
       return send(res, 400, { error: 'Enter a question of 600 characters or fewer.' });
     }
     if (!assistant.configured) return send(res, 503, { error: 'The AI service is not configured. Browse the course library or request guidance.' });
-    if (!await allowed('chat', subject, 8, 60000)) return throttled(res, 60000);
-    if (!await allowed('chat-global', 'all', 40, 10 * 60000)) return throttled(res, 10 * 60000);
+    if (!await rateAllowed(db, 'chat', subject, 8, 60000)) return throttled(res, 60000);
+    if (!await rateAllowed(db, 'chat-global', 'all', 40, 10 * 60000)) return throttled(res, 10 * 60000);
     try {
       const result = await assistant.answer(messages.map(({ role, content }) => ({ role, content: content.trim() })));
       return send(res, 200, result);
@@ -156,10 +143,10 @@ export function createAdmissions({ db, assistant, env, send }) {
     if (route === 'POST /api/leads') return capture(res, input, await hash(peer || 'unknown'));
     if (route === 'POST /api/admin/session') {
       if (!accessCode) return send(res, 503, { error: 'Admin access is disabled. Set ADMIN_ACCESS_CODE on the server.' });
-      if (!await allowed('admin', await hash(peer || 'unknown'), 5, 60000)) return throttled(res, 60000);
+      if (!await rateAllowed(db, 'admin', await hash(peer || 'unknown'), 5, 60000)) return throttled(res, 60000);
       if (!await matchesCode(text(input.code), accessCode)) return send(res, 401, { error: 'Invalid admin access code.' });
       const now = Date.now();
-      const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
+      const token = hex(crypto.getRandomValues(new Uint8Array(32)));
       const previous = cookie(req, adminCookie) || '';
       await db.run('DELETE FROM admin_sessions WHERE expires_at <= ? OR token_hash = ?', now, await hash(previous));
       await db.run('INSERT INTO admin_sessions VALUES (?, ?)', await hash(token), now + lease * 1000);

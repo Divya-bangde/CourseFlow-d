@@ -2,6 +2,10 @@
 !server.js
 !api.js
 !storage.js
+!students.js
+!request-limits.js
+!migrations/
+!migrations/**
 !admissions.js
 !assistant.js
 !courses.js

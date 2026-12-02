@@ -1,6 +1,7 @@
 import { createAdmissions, learnerId } from './admissions.js';
 import { createAssistant } from './assistant.js';
 import { courses } from './courses.js';
+import { createStudents } from './students.js';
 
 export function securityHeaders() {
   return new Headers({
@@ -51,6 +52,8 @@ export function createApi(db, env) {
   const production = env.NODE_ENV === 'production';
   const assistant = createAssistant(env);
   const admissions = createAdmissions({ db, assistant, env, send });
+  const students = createStudents(db, env, send);
+  const learningProfile = (student, req, headers) => student ? `student:${student.id}` : learnerId(req, headers, production);
 
   async function state(learner) {
     const [enrolled, saved, completed, notes] = await Promise.all([
@@ -70,13 +73,16 @@ export function createApi(db, env) {
       return send(headers, 200, { status: 'ok' });
     }
     if (pathname === '/api/bootstrap' && req.method === 'GET') {
-      return send(headers, 200, { courses: publicCourses, ...await state(learnerId(req, headers, production)) });
+      const student = await students.profile(req);
+      return send(headers, 200, { courses: publicCourses, student: student ? { email: student.email } : null,
+        ...await state(learningProfile(student, req, headers)) });
     }
 
     const business = /^\/api\/(assistant|leads|admin\/(session|logout|leads|status))$/.test(pathname);
     if (pathname === '/api/admin/leads' && req.method === 'GET') return admissions(req, headers, url, undefined, peer);
     const route = /^\/api\/(enrollment|bookmark|answer|note)$/.exec(pathname);
-    if ((!route && !business) || req.method !== 'POST') return send(headers, 404, { error: 'Page not found.' });
+    const studentRoute = /^\/api\/student\/(register|session|logout)$/.exec(pathname);
+    if ((!route && !business && !studentRoute) || req.method !== 'POST') return send(headers, 404, { error: 'Page not found.' });
     if (req.headers.get('sec-fetch-site') === 'cross-site') return send(headers, 403, { error: 'Open CourseFlow directly to submit this request.' });
     if (req.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
       return send(headers, 415, { error: 'Send JSON for this request.' });
@@ -84,7 +90,8 @@ export function createApi(db, env) {
     const input = await readJson(req);
     if (!input) return send(headers, 400, { error: 'Invalid request.' });
     if (business) return admissions(req, headers, url, input, peer);
-    const learner = learnerId(req, headers, production);
+    if (studentRoute) return students.handle(req, headers, studentRoute[1], input, peer);
+    const learner = learningProfile(await students.profile(req), req, headers);
     const course = courses.find(item => item.id === input.course);
     if (!course) return send(headers, 404, { error: 'Course not found.' });
 

@@ -174,3 +174,32 @@ test('original learning flow stores quizzes and notes', async t => {
   assert.equal(updated.body.completed.length, 1);
   assert.deepEqual(updated.body.notes, [{ ...keys, body: 'A note' }]);
 });
+
+test('student accounts persist learning separately from guest and admin sessions', async t => {
+  const { request } = await runApp(t);
+  const first = { email: 'Student.One@example.com', password: 'a-test-password-123' };
+  const second = { email: 'student.two@example.com', password: 'another-password-456' };
+  assert.equal((await request('/api/student/register', { body: { ...first, password: 'short' } })).status, 400);
+  const joined = await request('/api/student/register', { body: first });
+  assert.equal(joined.status, 201);
+  const cookie = joined.cookie;
+  assert.equal((await request('/api/student/register', { body: { ...first, email: first.email.toLowerCase() } })).status, 409);
+  assert.equal((await request('/api/admin/leads', { cookie })).status, 401);
+  assert.equal((await request('/api/bootstrap', { cookie })).body.student.email, first.email.toLowerCase());
+
+  await request('/api/enrollment', { cookie, body: { course: 'design' } });
+  await request('/api/note', { cookie, body: { course: 'design', lesson: 'hierarchy', body: 'My private note' } });
+  const other = await request('/api/student/register', { body: second });
+  assert.deepEqual((await request('/api/bootstrap', { cookie: other.cookie })).body.notes, []);
+  assert.deepEqual((await request('/api/bootstrap')).body.enrolled, []);
+
+  const logout = await request('/api/student/logout', { cookie, body: {} });
+  assert.equal(logout.status, 200);
+  assert.equal((await request('/api/bootstrap', { cookie })).body.student, null);
+  assert.equal((await request('/api/student/session', { body: { ...first, password: second.password } })).status, 401);
+  const signedIn = await request('/api/student/session', { body: first });
+  assert.equal(signedIn.status, 200);
+  const restored = (await request('/api/bootstrap', { cookie: signedIn.cookie })).body;
+  assert.deepEqual(restored.enrolled, ['design']);
+  assert.equal(restored.notes[0].body, 'My private note');
+});

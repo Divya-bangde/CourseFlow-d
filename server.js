@@ -17,6 +17,7 @@ await mkdir(dataDirectory, { recursive: true });
 const db = new DatabaseSync(resolve(dataDirectory, 'courseflow.sqlite'));
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
 db.exec(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'));
+db.exec(await readFile(new URL('./migrations/0001_students.sql', import.meta.url), 'utf8'));
 if (!db.prepare('PRAGMA user_version').get().user_version) {
   const legacy = ['enrollment', 'bookmark', 'completion', 'note'];
   const exists = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?");

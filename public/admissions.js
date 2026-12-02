@@ -7,7 +7,7 @@ const starters = [
 ];
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export function setupAdmissions({ main, request, escapeHtml: e, heading, route, announce, courses }) {
+export function setupAdmissions({ main, request, escapeHtml: e, heading, route, announce, courses, student, refreshIdentity }) {
   const chat = [];
   let pending = false;
   let chatError = '';
@@ -18,6 +18,7 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
   let adminFilter = { q: '', status: '', page: 1 };
   let adminRequest = 0;
   let adminBusy = false;
+  let studentBusy = false;
   const date = value => dateFormat.format(new Date(value));
   const courseName = id => courses().find(item => item.id === id)?.title || 'Undecided';
   const shortId = id => id.slice(0, 8).toUpperCase();
@@ -63,9 +64,7 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
     return `${heading('Admissions dashboard', 'Review course inquiries and manage follow-up.', 'Team workspace')}<div id="admin-content"><p role="status">Checking admin access…</p></div>`;
   }
 
-  function loginPage() {
-    const message = loginMessage;
-    loginMessage = '';
+  function signInLayout(purpose, content) {
     return `<div class="sign-in-layout">
       <div class="sign-in-brand-panel">
         <a href="#dashboard" class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span>CourseFlow<span class="brand-dot">.</span></a>
@@ -77,30 +76,63 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
             <div class="sign-in-check">✓</div>
           </div>
         </div>
-        <p class="sign-in-purpose">Manage course inquiries and track next steps.</p>
+        <p class="sign-in-purpose">${purpose}</p>
       </div>
       <section class="sign-in-content" aria-labelledby="sign-in-heading">
-        <p class="eyebrow">Admissions team</p>
+        ${content}
+      </section>
+    </div>`;
+  }
+
+  function passwordField({ id, name, label, mode, hint = '', min = '', max }) {
+    return `<div class="form-field"><label for="${id}">${label}</label>
+      <div class="sign-in-code"><input id="${id}" name="${name}" type="password" required ${min ? `minlength="${min}"` : ''} maxlength="${max}" autocomplete="${mode}" aria-describedby="sign-in-status${hint ? ' password-hint' : ''}">
+        <button type="button" data-admission-action="toggle-code" aria-controls="${id}" aria-label="Show ${label.toLowerCase()}">Show</button>
+      </div>${hint ? `<p class="password-hint" id="password-hint">${hint}</p>` : ''}</div>`;
+  }
+
+  function rolePage() {
+    return signInLayout('Pick up where you left off in CourseFlow.', `<h1 id="sign-in-heading">Sign in to CourseFlow</h1>
+      <p class="sign-in-intro">Choose how you’d like to sign in.</p>
+      <div class="sign-in-roles">
+        <a class="sign-in-role" href="${student() ? '#learning' : '#login/student'}"><span class="stat-icon violet" aria-hidden="true">▷</span><span><strong>Student</strong><small>Take courses and save your progress</small></span></a>
+        <a class="sign-in-role" href="#admin"><span class="stat-icon violet" aria-hidden="true">▤</span><span><strong>Admin</strong><small>Review and manage course inquiries</small></span></a>
+      </div>
+      <a class="text-link sign-in-back" href="#dashboard">Back to dashboard</a>`);
+  }
+
+  function adminLoginPage() {
+    const message = loginMessage;
+    loginMessage = '';
+    return signInLayout('Manage course inquiries and track next steps.', `<p class="eyebrow">Admissions team</p>
         <h1 id="sign-in-heading">Sign in to admissions</h1>
         <p class="sign-in-intro">Enter your team access code to continue.</p>
         <form data-admission-form="login" class="form-stack sign-in-form">
-          <div class="form-field"><label for="access-code">Admin access code</label>
-            <div class="sign-in-code"><input id="access-code" name="code" type="password" required maxlength="256" autocomplete="current-password" aria-describedby="sign-in-status">
-              <button type="button" data-admission-action="toggle-code" aria-controls="access-code" aria-label="Show access code">Show</button>
-            </div>
-          </div>
+          ${passwordField({ id: 'access-code', name: 'code', label: 'Admin access code', mode: 'current-password', max: 256 })}
           <p class="form-feedback ${message ? 'error' : ''}" id="sign-in-status" role="status">${e(message)}</p>
           <button type="submit" class="button primary sign-in-submit">Sign in</button>
         </form>
-        <a class="text-link sign-in-back" href="#dashboard">Back to dashboard</a>
-      </section>
-    </div>`;
+        <a class="text-link sign-in-back" href="#login">Choose another role</a>`);
+  }
+
+  function studentLoginPage(register) {
+    return signInLayout('Keep your courses, bookmarks, and notes with you.', `<p class="eyebrow">Student account</p>
+        <h1 id="sign-in-heading">${register ? 'Create your student account' : 'Sign in as a student'}</h1>
+        <p class="sign-in-intro">${register ? 'Create an account to save your learning across devices.' : 'Continue learning with your email and password.'}</p>
+        <form data-admission-form="${register ? 'student-register' : 'student-session'}" class="form-stack sign-in-form">
+          <div class="form-field"><label for="student-email">Email address</label><input id="student-email" type="email" name="email" required maxlength="254" autocomplete="username" aria-describedby="sign-in-status"></div>
+          ${passwordField({ id: 'student-password', name: 'password', label: 'Password', mode: register ? 'new-password' : 'current-password', min: register ? 12 : '', max: 128, hint: register ? 'Use at least 12 characters.' : '' })}
+          <p class="form-feedback" id="sign-in-status" role="status"></p>
+          <button type="submit" class="button primary sign-in-submit">${register ? 'Create account' : 'Sign in'}</button>
+        </form>
+        <p class="sign-in-switch">${register ? 'Already have an account? <a class="text-link" href="#login/student">Sign in</a>' : 'New to CourseFlow? <a class="text-link" href="#login/student/create">Create a student account</a>'}</p>
+        <a class="text-link sign-in-back" href="#login">Choose another role</a>`);
   }
 
   function openLogin(message = '') {
     if (route()[0] !== 'admin') return;
     loginMessage = message;
-    location.replace('#login');
+    location.replace('#login/admin');
   }
 
   function adminDetails(record) {
@@ -294,8 +326,34 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
     event.preventDefault();
     if (type === 'chat') ask(new FormData(form).get('question'));
     else if (type === 'inquiry') submitInquiry(form);
+    else if (type === 'student-session' || type === 'student-register') submitStudent(type, form);
     else submitAdmin(type, form);
   });
+
+  async function submitStudent(type, form) {
+    if (studentBusy) return;
+    const button = form.querySelector('button[type="submit"]');
+    const status = form.querySelector('[role="status"]');
+    const label = button.textContent;
+    const register = type === 'student-register';
+    const fields = Object.fromEntries(new FormData(form));
+    studentBusy = true;
+    button.disabled = true;
+    button.textContent = register ? 'Creating account…' : 'Signing in…';
+    status.classList.remove('error');
+    status.textContent = '';
+    try {
+      await request(register ? 'student/register' : 'student/session', fields);
+      await refreshIdentity(form.isConnected ? '#learning' : undefined);
+    } catch (error) {
+      status.textContent = error.message;
+      status.classList.add('error');
+    } finally {
+      studentBusy = false;
+      button.disabled = false;
+      button.textContent = label;
+    }
+  }
 
   main.addEventListener('click', async ({ target }) => {
     const button = target.closest('button');
@@ -318,11 +376,21 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
     } else if (admissionAction === 'retry-admin') {
       await refreshAdmin({ refocus: true });
     } else if (admissionAction === 'toggle-code') {
-      const code = main.querySelector('#access-code');
+      const code = button.parentElement.querySelector('input');
       const show = code.type === 'password';
       code.type = show ? 'text' : 'password';
       button.textContent = show ? 'Hide' : 'Show';
-      button.setAttribute('aria-label', show ? 'Hide access code' : 'Show access code');
+      button.setAttribute('aria-label', `${show ? 'Hide' : 'Show'} ${code.labels[0].textContent.toLowerCase()}`);
+    } else if (admissionAction === 'student-logout') {
+      button.disabled = true;
+      try {
+        await request('student/logout', {});
+        await refreshIdentity(button.isConnected ? '#login' : undefined);
+        announce('Signed out.');
+      } catch (error) {
+        announce(error.message);
+        button.disabled = false;
+      }
     } else if (admissionAction === 'logout') {
       button.disabled = true;
       try {
@@ -343,7 +411,9 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
       if (view === 'assistant') return assistantPage();
       if (view === 'guidance') return guidancePage(source, course);
       if (view === 'admin') return adminPage();
-      if (view === 'login') return loginPage();
+      if (view === 'login' && source === 'admin') return adminLoginPage();
+      if (view === 'login' && source === 'student') return studentLoginPage(course === 'create');
+      if (view === 'login') return rolePage();
     },
     enter(view) {
       if (view === 'admin') refreshAdmin();

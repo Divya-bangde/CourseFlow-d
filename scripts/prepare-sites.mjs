@@ -32,8 +32,14 @@ export default { fetch(request, env) {
 } };
 `);
 
-const sql = (await readFile('schema.sql', 'utf8')).replace(/;\s*(?=CREATE )/g, ';\n--> statement-breakpoint\n');
-await writeFile('dist/.openai/drizzle/0000_courseflow.sql', sql);
+const migrations = [
+  { source: 'schema.sql', tag: '0000_courseflow', when: 1796169600000 },
+  { source: 'migrations/0001_students.sql', tag: '0001_students', when: 1796227200000 }
+];
+for (const { source, tag } of migrations) {
+  const sql = (await readFile(source, 'utf8')).replace(/;\s*(?=CREATE )/g, ';\n--> statement-breakpoint\n');
+  await writeFile(`dist/.openai/drizzle/${tag}.sql`, sql);
+}
 await writeFile('dist/.openai/drizzle/meta/_journal.json', JSON.stringify({
-  version: '7', dialect: 'sqlite', entries: [{ idx: 0, version: '6', when: 1796169600000, tag: '0000_courseflow', breakpoints: true }]
+  version: '7', dialect: 'sqlite', entries: migrations.map(({ tag, when }, idx) => ({ idx, version: '6', when, tag, breakpoints: true }))
 }, null, 2) + '\n');
