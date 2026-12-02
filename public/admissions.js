@@ -14,7 +14,7 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
   let chatDraft = '';
   let inquiry;
   let inquiryPending = false;
-  let session;
+  let loginMessage = '';
   let adminFilter = { q: '', status: '', page: 1 };
   let adminRequest = 0;
   let adminBusy = false;
@@ -63,15 +63,51 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
     return `${heading('Admissions dashboard', 'Review course inquiries and manage follow-up.', 'Team workspace')}<div id="admin-content"><p role="status">Checking admin access…</p></div>`;
   }
 
-  function loginPage(message = '') {
-    return `<section class="panel admissions-panel login-panel"><div class="stat-icon violet" aria-hidden="true">▤</div><h2>Sign in to admissions</h2><p>Use the team access code to view inquiries and workflow activity.</p><form data-admission-form="login" class="form-stack"><div class="form-field"><label for="access-code">Admin access code</label><input id="access-code" name="code" type="password" required maxlength="256" autocomplete="current-password"></div><div class="button-row"><button class="button primary">Sign in</button><p class="form-feedback ${message ? 'error' : ''}" role="status">${e(message)}</p></div></form></section>`;
+  function loginPage() {
+    const message = loginMessage;
+    loginMessage = '';
+    return `<div class="sign-in-layout">
+      <div class="sign-in-brand-panel">
+        <a href="#dashboard" class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span>CourseFlow<span class="brand-dot">.</span></a>
+        <div class="sign-in-visual" aria-hidden="true">
+          <div class="sign-in-orbit"></div><div class="sign-in-orbit sign-in-orbit-inner"></div>
+          <div class="sign-in-illustration">
+            <div class="sign-in-sheet sign-in-sheet-back"></div>
+            <div class="sign-in-sheet sign-in-sheet-front"><i></i><i></i><i></i><i></i></div>
+            <div class="sign-in-check">✓</div>
+          </div>
+        </div>
+        <p class="sign-in-purpose">Manage course inquiries and track next steps.</p>
+      </div>
+      <section class="sign-in-content" aria-labelledby="sign-in-heading">
+        <p class="eyebrow">Admissions team</p>
+        <h1 id="sign-in-heading">Sign in to admissions</h1>
+        <p class="sign-in-intro">Enter your team access code to continue.</p>
+        <form data-admission-form="login" class="form-stack sign-in-form">
+          <div class="form-field"><label for="access-code">Admin access code</label>
+            <div class="sign-in-code"><input id="access-code" name="code" type="password" required maxlength="256" autocomplete="current-password" aria-describedby="sign-in-status">
+              <button type="button" data-admission-action="toggle-code" aria-controls="access-code" aria-label="Show access code">Show</button>
+            </div>
+          </div>
+          <p class="form-feedback ${message ? 'error' : ''}" id="sign-in-status" role="status">${e(message)}</p>
+          <button type="submit" class="button primary sign-in-submit">Sign in</button>
+        </form>
+        <a class="text-link sign-in-back" href="#dashboard">Back to dashboard</a>
+      </section>
+    </div>`;
+  }
+
+  function openLogin(message = '') {
+    if (route()[0] !== 'admin') return;
+    loginMessage = message;
+    location.replace('#login');
   }
 
   function adminDetails(record) {
     const id = shortId(record.id);
     return `<details class="lead-record"><summary><span><strong>${e(record.name)}</strong><small>${e(courseName(record.course))}</small></span><span class="lead-email">${e(record.email)}</span><span class="lead-badge ${record.status}">${statusLabels[record.status]}</span><time datetime="${e(record.created_at)}">${e(date(record.created_at))}</time></summary>
     <div class="lead-detail"><dl><div><dt>Reference</dt><dd>${id}</dd></div><div><dt>Source</dt><dd>${e({ guidance: 'Guidance form', assistant: 'AI assistant', course: 'Course page' }[record.source])}</dd></div></dl><p>${e(record.message || 'No additional message.')}</p>
-      <form class="status-form" data-admission-form="status" data-id="${e(record.id)}" data-from="${record.status}"><label for="status-${id}">Follow-up status</label><div class="button-row"><select id="status-${id}" name="status" required><option value="">Choose a new status</option>${nextStatus[record.status].map(status => `<option value="${status}">${statusLabels[status]}</option>`).join('')}</select><button class="button secondary">Update status</button></div><p class="form-feedback" role="status"></p></form></div></details>`;
+      <form class="status-form" data-admission-form="status" data-id="${e(record.id)}" data-from="${record.status}"><label for="status-${id}">Follow-up status</label><div class="button-row"><select id="status-${id}" name="status" required><option value="">Choose a new status</option>${nextStatus[record.status].map(status => `<option value="${status}">${statusLabels[status]}</option>`).join('')}</select><button type="submit" class="button secondary">Update status</button></div><p class="form-feedback" role="status"></p></form></div></details>`;
   }
 
   function adminDashboard(result) {
@@ -133,11 +169,9 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
 
   async function refreshAdmin({ refocus = false, openedId } = {}) {
     const run = ++adminRequest;
-    if (session === false) setAdmin(loginPage());
     try {
       const result = await request(`admin/leads?${new URLSearchParams(adminFilter)}`);
       if (run !== adminRequest) return;
-      session = true;
       if (result.page > result.pages) {
         adminFilter.page = result.pages;
         return refreshAdmin({ refocus, openedId });
@@ -149,8 +183,7 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
     } catch (error) {
       if (run !== adminRequest) return;
       if (error.status === 401) {
-        session = false;
-        setAdmin(loginPage());
+        openLogin();
       } else {
         setAdmin(`<section class="panel admissions-panel"><p class="error" role="status">${e(error.message)}</p><button type="button" class="button secondary" data-admission-action="retry-admin">Retry</button></section>`);
       }
@@ -201,15 +234,22 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
       adminFilter = { q: values.get('q').trim(), status: values.get('status'), page: 1 };
       return refreshAdmin({ refocus: true });
     }
-    const button = form.querySelector('button');
+    const button = form.querySelector('button[type="submit"]');
     const status = form.querySelector('[role="status"]');
+    const codeField = form.querySelector('#access-code');
     adminBusy = true;
     button.disabled = true;
     status.className = 'form-feedback';
+    status.textContent = '';
+    if (codeField) {
+      codeField.removeAttribute('aria-invalid');
+      button.textContent = 'Signing in…';
+    }
     try {
       if (type === 'login') {
         await request('admin/session', { code: values.get('code') });
-        session = true;
+        if (form.isConnected && route()[0] === 'login') location.replace('#admin');
+        return;
       } else {
         await request('admin/status', { id: form.dataset.id, from: form.dataset.from, status: values.get('status') });
         announce('Inquiry status updated.');
@@ -217,8 +257,7 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
       if (route()[0] === 'admin') await refreshAdmin({ refocus: true, openedId: form.dataset.id });
     } catch (error) {
       if (type !== 'login' && error.status === 401) {
-        session = false;
-        setAdmin(loginPage(error.message));
+        openLogin('Your session ended. Sign in to continue.');
       }
       else if (type === 'status' && error.status === 409) {
         announce(error.message);
@@ -226,15 +265,24 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
       } else {
         status.textContent = error.message;
         status.classList.add('error');
+        if (codeField && error.status === 401) {
+          codeField.setAttribute('aria-invalid', 'true');
+          codeField.focus();
+        }
       }
     } finally {
       adminBusy = false;
       button.disabled = false;
+      if (codeField) button.textContent = 'Sign in';
     }
   }
 
   main.addEventListener('input', ({ target }) => {
     if (target.id === 'question') chatDraft = target.value;
+    if (target.id === 'access-code' && target.hasAttribute('aria-invalid')) {
+      target.removeAttribute('aria-invalid');
+      main.querySelector('#sign-in-status').textContent = '';
+    }
     const form = target.closest('[data-admission-form="inquiry"]');
     if (form && !inquiryPending) saveDraft(form);
   });
@@ -269,15 +317,19 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
       main.querySelector('#lead-name')?.focus();
     } else if (admissionAction === 'retry-admin') {
       await refreshAdmin({ refocus: true });
+    } else if (admissionAction === 'toggle-code') {
+      const code = main.querySelector('#access-code');
+      const show = code.type === 'password';
+      code.type = show ? 'text' : 'password';
+      button.textContent = show ? 'Hide' : 'Show';
+      button.setAttribute('aria-label', show ? 'Hide access code' : 'Show access code');
     } else if (admissionAction === 'logout') {
       button.disabled = true;
       try {
         await request('admin/logout', {});
         ++adminRequest;
-        session = false;
         adminFilter = { q: '', status: '', page: 1 };
-        setAdmin(loginPage());
-        main.querySelector('#access-code')?.focus();
+        openLogin();
         announce('Signed out.');
       } catch (error) {
         announce(error.message);
@@ -291,6 +343,7 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
       if (view === 'assistant') return assistantPage();
       if (view === 'guidance') return guidancePage(source, course);
       if (view === 'admin') return adminPage();
+      if (view === 'login') return loginPage();
     },
     enter(view) {
       if (view === 'admin') refreshAdmin();

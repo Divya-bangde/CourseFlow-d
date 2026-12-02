@@ -168,6 +168,7 @@ function lessonPage(course, lesson) {
 
 function render({ focus = false } = {}) {
   const [view, courseId, lessonId] = route();
+  document.body.classList.toggle('sign-in-view', view === 'login');
   const course = data.courses.find(item => item.id === courseId);
   const lesson = course?.lessons.find(item => item.id === lessonId);
   for (const link of navigation) {
