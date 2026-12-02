@@ -3,3 +3,7 @@ node_modules/
 .env
 .playwright-mcp/
 output/
+.wrangler/
+.dev.vars
+.sites-build/
+dist/

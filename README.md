@@ -15,9 +15,9 @@ CourseFlow is an admissions and learning workspace. It helps a visitor choose a 
 
 ![CourseFlow architecture showing the browser, Node.js API, SQLite, and model provider](docs/courseflow-architecture.svg)
 
-The browser sends JSON to a single Node.js service. The server supplies the model with course metadata and up to seven recent chat messages and accepts structured text plus catalog IDs. Only real catalog IDs appear as course links. The model integration has no access to inquiry or admin records. Chat history stays in the current browser tab and is sent on subsequent questions, so visitors should keep personal information out of the chat. Ordinary model output may contain mistakes, and the course pages are the source of record.
+The browser sends JSON to the hosted Worker or local Node.js service. The API supplies the model with course metadata and up to seven recent chat messages and accepts structured text plus catalog IDs. Only real catalog IDs appear as course links. The model integration has no access to inquiry or admin records. Chat history stays in the current browser tab and is sent on subsequent questions, so visitors should keep personal information out of the chat. Ordinary model output may contain mistakes, and the course pages are the source of record.
 
-Submitting an inquiry writes the lead and `lead.captured` event in one SQLite transaction. The `New` status puts it in the admissions queue immediately. The same request ID can be retried safely, returning the original reference without creating a second lead or event. Status updates verify the previous state and record `lead.status_changed`. The workflow logs submissions for the team to review and follow up manually.
+Submitting an inquiry writes the lead and `lead.captured` event atomically with a database trigger. The `New` status puts it in the admissions queue immediately. The same request ID can be retried safely, returning the original reference without creating a second lead or event. Status updates verify the previous state and trigger `lead.status_changed`. The workflow logs submissions for the team to review and follow up manually.
 
 ## Run locally
 
@@ -44,19 +44,25 @@ For Gemini, set `AI_PROVIDER=gemini`, `AI_MODEL=gemini-3.5-flash-lite`, and `GEM
 | `COURSEFLOW_DATA_DIR` | SQLite directory. Falls back to Railway’s volume mount path or `data/`. |
 | `PORT` | HTTP port. The local default is `4173`. |
 
+## Cloud hosting
+
+The Sites deployment bundles the frontend and API as a hosted Worker, stores data in Cloudflare D1, and calls Gemini directly from the cloud. The `DB` binding and initial SQL migration are declared by `.openai/hosting.json` and prepared by `npm run build:sites`. Configure `NODE_ENV=production`, `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, and `ADMIN_ACCESS_CODE` in the host environment. Mark both credentials as secrets.
+
+To preview the Worker and D1 locally, run `npx wrangler@4 d1 execute DB --local --file schema.sql`, then `npx wrangler@4 dev`. The zero D1 ID in `wrangler.jsonc` is for this local preview.
+
 ## Deploy to Railway
 
 1. Create a Railway service from the GitHub repository. The included `Dockerfile` provides Node 24, and `railway.toml` configures `/healthz` as the readiness check.
-2. Attach a persistent volume at `/app/data`. The app detects `RAILWAY_VOLUME_MOUNT_PATH` automatically. Keep the service at one replica with SQLite and in-memory admin sessions. [Railway volume documentation](https://docs.railway.com/volumes)
+2. Attach a persistent volume at `/app/data`. The app detects `RAILWAY_VOLUME_MOUNT_PATH` automatically. Keep this SQLite deployment at one replica. [Railway volume documentation](https://docs.railway.com/volumes)
 3. In the Railway service variables, set `ADMIN_ACCESS_CODE`, `AI_PROVIDER=gemini`, and `GEMINI_API_KEY`. For a verified proxy that appends the connecting IP to `X-Forwarded-For`, set `TRUST_PROXY=1` to rate-limit per client. [Railway variables documentation](https://docs.railway.com/variables)
 4. Generate a public HTTPS domain under **Networking**. Check `/healthz`, ask the assistant a real question, submit a fictional inquiry, and verify the admin event. [Railway deployment documentation](https://docs.railway.com/cli/up)
 
 ## Data and access
 
-- SQLite stores course progress, bookmarks, notes, inquiries, and workflow events. Public deployments isolate learning state with an opaque browser cookie. The local workspace keeps its original learner profile.
-- Admin requests require a server-validated, expiring session cookie. Production cookies use HTTPS. Restarting the process invalidates admin sessions. Sign-out invalidates the current session immediately.
+- Cloudflare D1 (hosted Sites) or SQLite (local and container) stores course progress, bookmarks, notes, inquiries, and workflow events. Public deployments isolate learning state with an opaque browser cookie. The local workspace keeps its original learner profile.
+- Admin requests require a server-validated, expiring session cookie. Production cookies use HTTPS. Session tokens are stored as hashes. Sign-out invalidates the current session immediately.
 - Public write endpoints validate requests. Chat, inquiry submission, and admin sign-in are rate-limited. Use fictional information on shared assessment deployments.
-- Use a persistent volume and back up the database for a durable deployment. An assessment tunnel that serves `localhost` depends on the host machine and tunnel process staying online.
+- For a container deployment, back up its persistent volume. The hosted Sites deployment uses a separate cloud database.
 
 ## Verify and navigate the source
 
@@ -68,7 +74,8 @@ npm test
 | Path | Responsibility |
 | --- | --- |
 | `public/` | Browser views for learning, chat, inquiry capture, and admissions |
-| `server.js` | HTTP entry point, static assets, database setup, and learning routes |
+| `server.js`, `worker.js` | Local Node server and Cloudflare preview entry point |
+| `api.js`, `storage.js` | Shared learning API and SQLite/D1 adapters |
 | `admissions.js` | Lead validation, audit workflow, team sessions, and request limits |
 | `assistant.js` | Catalog context, Gemini/Ollama/OpenAI provider calls, response validation |
 | `schema.sql` | SQLite tables and indexes |

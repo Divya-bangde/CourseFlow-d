@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
   <title id="title">CourseFlow system architecture</title>
-  <desc id="desc">The browser sends HTTPS JSON to a Node.js service. The service runs learning and admissions workflows against SQLite and sends catalog context plus recent conversational messages to an LLM.</desc>
+  <desc id="desc">The browser sends HTTPS JSON to a cloud Worker or local Node.js service. The API runs learning and admissions workflows against D1 or SQLite and sends catalog context plus recent conversational messages to an LLM.</desc>
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#7359c6"/></marker>
   </defs>
@@ -20,7 +20,7 @@
     <text x="72" y="433" font-size="16" fill="#5e5a73">Protected queue and activity</text>
 
     <rect x="369" y="198" width="423" height="306" rx="16" fill="#fff" stroke="#bba9f0" stroke-width="2"/>
-    <text x="395" y="236" font-size="23" font-weight="700">Node.js HTTP service</text>
+    <text x="395" y="236" font-size="23" font-weight="700">Hosted Worker or Node.js</text>
     <path d="M395 253H766" stroke="#ede8f5"/>
     <text x="395" y="286" font-size="18" font-weight="650">AI assistant</text>
     <text x="395" y="311" font-size="16" fill="#5e5a73">Grounds responses in the catalog and verifies links</text>
@@ -35,7 +35,7 @@
     <text x="933" y="293" font-size="16" fill="#514666">Returns text and course IDs</text>
 
     <rect x="909" y="371" width="242" height="133" rx="16" fill="#e2f5ed" stroke="#bcdfd2" stroke-width="2"/>
-    <text x="933" y="408" font-size="23" font-weight="700">SQLite</text>
+    <text x="933" y="408" font-size="23" font-weight="700">D1 or SQLite</text>
     <text x="933" y="440" font-size="16" fill="#3e6459">Leads and workflow events</text>
     <text x="933" y="466" font-size="16" fill="#3e6459">Progress, notes, bookmarks</text>
 

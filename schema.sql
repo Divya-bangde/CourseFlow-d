@@ -34,3 +34,24 @@ CREATE TABLE IF NOT EXISTS workflow_events (
   created_at TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS workflow_events_lead ON workflow_events(lead_id, id DESC);
+
+CREATE TRIGGER IF NOT EXISTS capture_lead_event AFTER INSERT ON leads BEGIN
+  INSERT INTO workflow_events(lead_id, event, detail, created_at)
+  VALUES (new.id, 'lead.captured', 'Inquiry saved and added to the follow-up queue.', new.created_at);
+END;
+
+CREATE TRIGGER IF NOT EXISTS change_lead_event AFTER UPDATE OF status ON leads WHEN old.status <> new.status BEGIN
+  INSERT INTO workflow_events(lead_id, event, detail, created_at)
+  VALUES (new.id, 'lead.status_changed', 'Status changed from ' || old.status || ' to ' || new.status || '.', new.updated_at);
+END;
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash TEXT PRIMARY KEY NOT NULL, expires_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS admin_sessions_expiry ON admin_sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS request_limits (
+  bucket TEXT NOT NULL, subject TEXT NOT NULL, count INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+  PRIMARY KEY (bucket, subject)
+) STRICT;
+CREATE INDEX IF NOT EXISTS request_limits_expiry ON request_limits(expires_at);

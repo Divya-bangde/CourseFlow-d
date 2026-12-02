@@ -1,4 +1,3 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { courses } from './courses.js';
 
 const statuses = ['new', 'contacted', 'closed'];
@@ -7,86 +6,62 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const hour = 60 * 60;
 
 export function cookie(req, key) {
-  return req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${key}=`))?.slice(key.length + 1);
+  return req.headers.get('cookie')?.split(';').map(part => part.trim()).find(part => part.startsWith(`${key}=`))?.slice(key.length + 1);
 }
 
 export function setCookie(res, key, value, maxAge, secure) {
   const next = `${key}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
-  res.setHeader('Set-Cookie', [...(res.getHeader('Set-Cookie') || []), next]);
+  res.append('Set-Cookie', next);
 }
 
 export function learnerId(req, res, secure) {
   const current = cookie(req, 'cf_learner');
   if (current && uuid.test(current)) return current;
-  const learner = secure ? randomUUID() : 'local';
+  const learner = secure ? crypto.randomUUID() : 'local';
   if (secure) setCookie(res, 'cf_learner', learner, 180 * 24 * hour, true);
   return learner;
 }
 
-function limiter() {
-  const attempts = new Map();
-  return (key, max, windowMs) => {
-    const now = Date.now();
-    if (attempts.size >= 2000) {
-      for (const [id, record] of attempts) if (record.until <= now) attempts.delete(id);
-      if (!attempts.has(key) && attempts.size >= 2000) return false;
-    }
-    const record = attempts.get(key);
-    if (!record || record.until <= now) {
-      attempts.set(key, { count: 1, until: now + windowMs });
-      return true;
-    }
-    if (record.count >= max) return false;
-    record.count += 1;
-    return true;
-  };
+async function hash(value) {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-const hash = value => createHash('sha256').update(value).digest();
+async function matchesCode(actual, expected) {
+  const [left, right] = await Promise.all([hash(actual), hash(expected)]);
+  let difference = 0;
+  for (let i = 0; i < left.length; i += 1) difference |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return difference === 0;
+}
 const text = value => typeof value === 'string' ? value.trim() : '';
 
 export function createAdmissions({ db, assistant, env, send }) {
   const secure = env.NODE_ENV === 'production';
-  const sessions = new Map();
   const accessCode = env.ADMIN_ACCESS_CODE || '';
-  const limited = limiter();
   const lease = 4 * hour;
-  let activeChats = 0;
   const adminCookie = secure ? '__Host-cf_admin' : 'cf_admin';
-  const insertEvent = db.prepare('INSERT INTO workflow_events(lead_id, event, detail, created_at) VALUES (?, ?, ?, ?)');
 
-  function authorized(req) {
+  async function authorized(req) {
     const token = cookie(req, adminCookie) || '';
-    return /^[A-Za-z0-9_-]{43}$/.test(token) && (sessions.get(token) || 0) > Date.now();
+    return /^[0-9a-f]{64}$/.test(token) && Boolean(await db.first(
+      'SELECT 1 FROM admin_sessions WHERE token_hash = ? AND expires_at > ?', await hash(token), Date.now()));
   }
 
-  function source(req) {
-    const peer = req.socket.remoteAddress || 'unknown';
-    if (env.TRUST_PROXY === 'cloudflare') return req.headers['cf-connecting-ip'] || peer;
-    return env.TRUST_PROXY === '1' ? req.headers['x-forwarded-for']?.split(',').at(-1)?.trim() || peer : peer;
+  async function allowed(bucket, subject, max, ms) {
+    const now = Date.now();
+    if (Math.random() < 0.01) await db.run('DELETE FROM request_limits WHERE expires_at <= ?', now);
+    return Boolean(await db.first(`INSERT INTO request_limits(bucket, subject, count, expires_at) VALUES (?, ?, 1, ?)
+      ON CONFLICT(bucket, subject) DO UPDATE SET count = CASE WHEN expires_at <= ? THEN 1 ELSE count + 1 END,
+        expires_at = CASE WHEN expires_at <= ? THEN excluded.expires_at ELSE expires_at END
+      WHERE expires_at <= ? OR count < ? RETURNING count`, bucket, subject, now + ms, now, now, now, max));
   }
 
-  function limitedTo(req, res, bucket, count, ms) {
-    if (limited(`${bucket}:${source(req)}`, count, ms)) return false;
-    res.setHeader('Retry-After', Math.ceil(ms / 1000));
-    send(res, 429, { error: 'Too many requests. Try again in a moment.' });
-    return true;
+  function throttled(res, ms) {
+    res.set('Retry-After', String(Math.ceil(ms / 1000)));
+    return send(res, 429, { error: 'Too many requests. Try again in a moment.' });
   }
 
-  function transaction(callback) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const result = callback();
-      db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  }
-
-  function capture(req, res, input) {
-    if (limitedTo(req, res, 'lead', 8, 60000)) return;
+  async function capture(res, input, subject) {
     const name = text(input.name);
     const email = text(input.email).toLowerCase();
     const course = input.course;
@@ -103,24 +78,20 @@ export function createAdmissions({ db, assistant, env, send }) {
       return send(res, 400, { error: 'Reload the page and submit your inquiry again.' });
     }
 
-    const result = transaction(() => {
-      const fields = { name, email, course, message, source: channel };
-      const existing = db.prepare('SELECT id, name, email, course, message, source FROM leads WHERE request_id = ?').get(requestId);
-      if (existing) {
-        return Object.entries(fields).every(([key, value]) => value === existing[key])
-          ? { id: existing.id, duplicate: true } : null;
-      }
-      const id = randomUUID();
-      const now = new Date().toISOString();
-      db.prepare('INSERT INTO leads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, requestId, name, email, course, message, channel, 'new', now, now);
-      insertEvent.run(id, 'lead.captured', 'Inquiry saved and added to the follow-up queue.', now);
-      return { id, duplicate: false };
-    });
-    if (!result) return send(res, 409, { error: 'This request was already submitted with different details. Start a new inquiry.' });
-    return send(res, result.duplicate ? 200 : 201, { reference: result.id, status: 'received' });
+    if (!await allowed('lead', subject, 8, 60000)) return throttled(res, 60000);
+    const now = new Date().toISOString();
+    const inserted = await db.first(`INSERT INTO leads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(request_id) DO NOTHING RETURNING id`, crypto.randomUUID(), requestId, name, email, course, message, channel, 'new', now, now);
+    if (inserted) return send(res, 201, { reference: inserted.id, status: 'received' });
+    const existing = await db.first('SELECT id, name, email, course, message, source FROM leads WHERE request_id = ?', requestId);
+    const fields = { name, email, course, message, source: channel };
+    if (!existing || !Object.entries(fields).every(([key, value]) => value === existing[key])) {
+      return send(res, 409, { error: 'This request was already submitted with different details. Start a new inquiry.' });
+    }
+    return send(res, 200, { reference: existing.id, status: 'received' });
   }
 
-  function list(res, url) {
+  async function list(res, url) {
     const status = url.searchParams.get('status') || '';
     const query = (url.searchParams.get('q') || '').trim().slice(0, 100);
     const page = Number(url.searchParams.get('page') || 1);
@@ -129,80 +100,75 @@ export function createAdmissions({ db, assistant, env, send }) {
     }
     const where = `WHERE (? = '' OR status = ?) AND (? = '' OR instr(lower(name), lower(?)) > 0 OR instr(email, lower(?)) > 0 OR instr(id, lower(?)) > 0)`;
     const args = [status, status, query, query, query, query];
-    const total = db.prepare(`SELECT count(*) AS total FROM leads ${where}`).get(...args).total;
-    const leads = db.prepare(`SELECT id, name, email, course, message, source, status, created_at, updated_at
-      FROM leads ${where} ORDER BY created_at DESC, id DESC LIMIT 15 OFFSET ?`).all(...args, (page - 1) * 15);
+    const [filtered, leads, grouped, activity] = await Promise.all([
+      db.first(`SELECT count(*) AS total FROM leads ${where}`, ...args),
+      db.all(`SELECT id, name, email, course, message, source, status, created_at, updated_at
+        FROM leads ${where} ORDER BY created_at DESC, id DESC LIMIT 15 OFFSET ?`, ...args, (page - 1) * 15),
+      db.all('SELECT status, count(*) AS total FROM leads GROUP BY status'),
+      db.all('SELECT lead_id, event, detail, created_at FROM workflow_events ORDER BY id DESC LIMIT 12')
+    ]);
+    const { total } = filtered;
     const counts = { new: 0, contacted: 0, closed: 0 };
-    for (const item of db.prepare('SELECT status, count(*) AS total FROM leads GROUP BY status').all()) counts[item.status] = item.total;
-    const activity = db.prepare('SELECT lead_id, event, detail, created_at FROM workflow_events ORDER BY id DESC LIMIT 12').all();
+    for (const item of grouped) counts[item.status] = item.total;
     return send(res, 200, { leads, counts, activity, page, total, pages: Math.max(1, Math.ceil(total / 15)) });
   }
 
-  function changeStatus(res, input) {
+  async function changeStatus(res, input) {
     if (typeof input.id !== 'string' || !uuid.test(input.id) || !statuses.includes(input.status) || !statuses.includes(input.from)) {
       return send(res, 400, { error: 'Choose a valid follow-up status.' });
     }
-    const result = transaction(() => {
-      const lead = db.prepare('SELECT status FROM leads WHERE id = ?').get(input.id);
-      if (!lead) return 404;
-      if (lead.status === input.status) return 200;
-      if (lead.status !== input.from || !transitions[lead.status].includes(input.status)) return 409;
-      const now = new Date().toISOString();
-      db.prepare('UPDATE leads SET status = ?, updated_at = ? WHERE id = ?').run(input.status, now, input.id);
-      insertEvent.run(input.id, 'lead.status_changed', `Status changed from ${lead.status} to ${input.status}.`, now);
-      return 200;
-    });
-    if (result === 404) return send(res, 404, { error: 'Inquiry not found.' });
-    if (result === 409) return send(res, 409, { error: 'This inquiry changed. Refresh the dashboard and try again.' });
-    return send(res, 200, { status: input.status });
+    if (transitions[input.from].includes(input.status)) {
+      const updated = await db.first('UPDATE leads SET status = ?, updated_at = ? WHERE id = ? AND status = ? RETURNING id',
+        input.status, new Date().toISOString(), input.id, input.from);
+      if (updated) return send(res, 200, { status: input.status });
+    }
+    const lead = await db.first('SELECT status FROM leads WHERE id = ?', input.id);
+    if (!lead) return send(res, 404, { error: 'Inquiry not found.' });
+    if (lead.status === input.status) return send(res, 200, { status: input.status });
+    return send(res, 409, { error: 'This inquiry changed. Refresh the dashboard and try again.' });
   }
 
-  async function chat(req, res, input) {
+  async function chat(res, input, subject) {
     const messages = input.messages;
     if (!Array.isArray(messages) || !messages.length || messages.length > 7 || messages.length % 2 === 0 || messages.some((message, index) =>
       !message || message.role !== (index % 2 ? 'assistant' : 'user') || !text(message.content) || message.content.length > (index % 2 ? 2500 : 600))) {
       return send(res, 400, { error: 'Enter a question of 600 characters or fewer.' });
     }
     if (!assistant.configured) return send(res, 503, { error: 'The AI service is not configured. Browse the course library or request guidance.' });
-    if (limitedTo(req, res, 'chat', 8, 60000)) return;
-    if (activeChats >= (secure ? 4 : 1) || !limited('chat:all', 40, 10 * 60000)) {
-      return send(res, 429, { error: 'The assistant is busy. Try again shortly.' });
-    }
-    activeChats += 1;
+    if (!await allowed('chat', subject, 8, 60000)) return throttled(res, 60000);
+    if (!await allowed('chat-global', 'all', 40, 10 * 60000)) return throttled(res, 10 * 60000);
     try {
       const result = await assistant.answer(messages.map(({ role, content }) => ({ role, content: content.trim() })));
       return send(res, 200, result);
     } catch (error) {
       console.error('AI request failed:', error.name === 'SyntaxError' ? 'invalid model output' : error.message);
       return send(res, 502, { error: 'The AI service could not answer right now. You can retry or request guidance.' });
-    } finally {
-      activeChats -= 1;
     }
   }
 
-  return async function dispatch(req, res, url, input) {
+  return async function dispatch(req, res, url, input, peer) {
     const route = `${req.method} ${url.pathname}`;
-    if (route === 'POST /api/assistant') return chat(req, res, input);
-    if (route === 'POST /api/leads') return capture(req, res, input);
+    if (route === 'POST /api/assistant') return chat(res, input, await hash(peer || 'unknown'));
+    if (route === 'POST /api/leads') return capture(res, input, await hash(peer || 'unknown'));
     if (route === 'POST /api/admin/session') {
       if (!accessCode) return send(res, 503, { error: 'Admin access is disabled. Set ADMIN_ACCESS_CODE on the server.' });
-      if (limitedTo(req, res, 'admin', 5, 60000)) return;
-      if (!timingSafeEqual(hash(text(input.code)), hash(accessCode))) return send(res, 401, { error: 'Invalid admin access code.' });
+      if (!await allowed('admin', await hash(peer || 'unknown'), 5, 60000)) return throttled(res, 60000);
+      if (!await matchesCode(text(input.code), accessCode)) return send(res, 401, { error: 'Invalid admin access code.' });
       const now = Date.now();
-      for (const [token, expiry] of sessions) if (expiry <= now) sessions.delete(token);
-      sessions.delete(cookie(req, adminCookie));
-      if (sessions.size >= 500) return send(res, 429, { error: 'Too many active admin sessions. Sign out of an existing session and try again.' });
-      const token = randomBytes(32).toString('base64url');
-      sessions.set(token, now + lease * 1000);
+      const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
+      const previous = cookie(req, adminCookie) || '';
+      await db.run('DELETE FROM admin_sessions WHERE expires_at <= ? OR token_hash = ?', now, await hash(previous));
+      await db.run('INSERT INTO admin_sessions VALUES (?, ?)', await hash(token), now + lease * 1000);
       setCookie(res, adminCookie, token, lease, secure);
       return send(res, 200, { signedIn: true });
     }
     if (route === 'POST /api/admin/logout') {
-      sessions.delete(cookie(req, adminCookie));
+      const previous = cookie(req, adminCookie);
+      if (previous) await db.run('DELETE FROM admin_sessions WHERE token_hash = ?', await hash(previous));
       setCookie(res, adminCookie, '', 0, secure);
       return send(res, 200, { signedIn: false });
     }
-    if (!authorized(req)) return send(res, 401, { error: 'Sign in to open the admissions dashboard.' });
+    if (!await authorized(req)) return send(res, 401, { error: 'Sign in to open the admissions dashboard.' });
     if (route === 'GET /api/admin/leads') return list(res, url);
     if (route === 'POST /api/admin/status') return changeStatus(res, input);
     return send(res, 404, { error: 'Page not found.' });
