@@ -1,0 +1,13 @@
+{
+  "name": "courseflow",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js",
+    "check": "node --check server.js && node --check admissions.js && node --check assistant.js && node --check courses.js && node --check public/app.js && node --check public/admissions.js",
+    "test": "node --test"
+  }
+}

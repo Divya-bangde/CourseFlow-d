@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Discover courses, get AI-powered course guidance, and track your learning with CourseFlow.">
+  <meta name="theme-color" content="#f8f9fd">
+  <title>CourseFlow</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <aside class="sidebar">
+    <a href="#dashboard" class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span>CourseFlow<span class="brand-dot">.</span></a>
+    <nav class="navigation" aria-label="Main navigation">
+      <a data-nav="dashboard" href="#dashboard"><span class="nav-icon" aria-hidden="true">▦</span>Dashboard</a>
+      <a data-nav="catalog" href="#catalog"><span class="nav-icon" aria-hidden="true">◇</span>Course library</a>
+      <a data-nav="learning" href="#learning"><span class="nav-icon" aria-hidden="true">▷</span>My learning</a>
+      <a data-nav="saved" href="#saved"><span class="nav-icon" aria-hidden="true">☆</span>Saved courses</a>
+      <div class="nav-group" role="group" aria-label="Admissions">
+        <a data-nav="assistant" href="#assistant"><span class="nav-icon" aria-hidden="true">✦</span>AI assistant</a>
+        <a data-nav="guidance" href="#guidance"><span class="nav-icon" aria-hidden="true">✉</span>Request guidance</a>
+        <a data-nav="admin" href="#admin"><span class="nav-icon" aria-hidden="true">▤</span>Admissions admin</a>
+      </div>
+    </nav>
+    <div class="sidebar-footer"><span class="avatar" aria-hidden="true">C</span><div><strong>CourseFlow</strong><small>Learning & admissions</small></div></div>
+  </aside>
+  <main class="main" id="main" tabindex="-1" aria-busy="true"><p>Loading CourseFlow…</p></main>
+  <div id="notice" role="status" aria-atomic="true"></div>
+</body>
+</html>

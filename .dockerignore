@@ -1,0 +1,8 @@
+*
+!server.js
+!admissions.js
+!assistant.js
+!courses.js
+!schema.sql
+!public/
+!public/**
