@@ -76,7 +76,17 @@ export function createAssistant(env) {
         method: 'POST', headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(55000),
         redirect: gemini ? 'error' : 'follow'
       });
-      if (!response.ok) throw new Error(`Model returned HTTP ${response.status}.`);
+      if (!response.ok) {
+        const failure = new Error(`Model returned HTTP ${response.status}.`);
+        failure.upstreamStatus = response.status;
+        if (gemini) {
+          const detail = await response.json().catch(() => null);
+          const reason = detail?.error?.details?.find(item => typeof item.reason === 'string')?.reason || detail?.error?.status;
+          if (/^[A-Z][A-Z_]{1,70}$/.test(reason)) failure.upstreamReason = reason;
+          if (/location is not supported/i.test(detail?.error?.message || '')) failure.upstreamReason = 'UNSUPPORTED_LOCATION';
+        }
+        throw failure;
+      }
       const result = await response.json();
       const content = gemini
         ? result.candidates?.[0]?.content?.parts?.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('')

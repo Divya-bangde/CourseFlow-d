@@ -142,7 +142,11 @@ export function createAdmissions({ db, assistant, env, send }) {
       return send(res, 200, result);
     } catch (error) {
       console.error('AI request failed:', error.name === 'SyntaxError' ? 'invalid model output' : error.message);
-      return send(res, 502, { error: 'The AI service could not answer right now. You can retry or request guidance.' });
+      return send(res, 502, {
+        error: 'The AI service could not answer right now. You can retry or request guidance.',
+        upstreamStatus: error.upstreamStatus,
+        reason: error.upstreamReason || (error.name === 'SyntaxError' ? 'INVALID_MODEL_OUTPUT' : error.name)
+      });
     }
   }
 
