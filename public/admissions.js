@@ -73,6 +73,8 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
           <div class="sign-in-illustration">
             <div class="sign-in-sheet sign-in-sheet-back"></div>
             <div class="sign-in-sheet sign-in-sheet-front"><i></i><i></i><i></i><i></i></div>
+            <span class="sign-in-spark sign-in-spark-top">✦</span>
+            <span class="sign-in-spark sign-in-spark-bottom">✧</span>
             <div class="sign-in-check">✓</div>
           </div>
         </div>
@@ -95,8 +97,8 @@ export function setupAdmissions({ main, request, escapeHtml: e, heading, route, 
     return signInLayout('Pick up where you left off in CourseFlow.', `<h1 id="sign-in-heading">Sign in to CourseFlow</h1>
       <p class="sign-in-intro">Choose how you’d like to sign in.</p>
       <div class="sign-in-roles">
-        <a class="sign-in-role" href="${student() ? '#learning' : '#login/student'}"><span class="stat-icon violet" aria-hidden="true">▷</span><span><strong>Student</strong><small>Take courses and save your progress</small></span></a>
-        <a class="sign-in-role" href="#admin"><span class="stat-icon violet" aria-hidden="true">▤</span><span><strong>Admin</strong><small>Review and manage course inquiries</small></span></a>
+        <a class="sign-in-role" href="${student() ? '#learning' : '#login/student'}"><span class="stat-icon violet" aria-hidden="true">▷</span><span><strong>Student</strong><small>Take courses and save your progress</small></span><span class="sign-in-role-arrow" aria-hidden="true">→</span></a>
+        <a class="sign-in-role" href="#admin"><span class="stat-icon violet" aria-hidden="true">▤</span><span><strong>Admin</strong><small>Review and manage course inquiries</small></span><span class="sign-in-role-arrow" aria-hidden="true">→</span></a>
       </div>
       <a class="text-link sign-in-back" href="#dashboard">Back to dashboard</a>`);
   }
