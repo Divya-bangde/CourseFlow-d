@@ -2,7 +2,9 @@ import { setupAdmissions } from './admissions.js';
 
 const main = document.querySelector('main');
 const notice = document.querySelector('#notice');
-const navigation = [...document.querySelectorAll('[data-nav]')];
+const primaryNavigation = document.querySelector('#primary-navigation');
+const menuButton = document.querySelector('.navigation-toggle');
+const navigation = [...primaryNavigation.querySelectorAll('[data-nav]')];
 let data;
 let category = 'All topics';
 let query = '';
@@ -33,6 +35,11 @@ function announce(message) {
 
 function route() {
   return location.hash.slice(1).split('/');
+}
+
+function setMenuOpen(open) {
+  menuButton.setAttribute('aria-expanded', String(open));
+  primaryNavigation.classList.toggle('is-open', open);
 }
 
 function courseUrl(course, lesson) {
@@ -178,6 +185,7 @@ function lessonPage(course, lesson) {
 
 function render({ focus = false } = {}) {
   const [view, courseId, lessonId] = route();
+  if (focus) setMenuOpen(false);
   document.body.classList.toggle('sign-in-view', view === 'login');
   const course = data.courses.find(item => item.id === courseId);
   const lesson = course?.lessons.find(item => item.id === lessonId);
@@ -208,6 +216,22 @@ function render({ focus = false } = {}) {
 document.querySelector('.skip-link').addEventListener('click', event => {
   event.preventDefault();
   main.focus();
+});
+menuButton.addEventListener('click', () => {
+  setMenuOpen(menuButton.getAttribute('aria-expanded') !== 'true');
+});
+primaryNavigation.addEventListener('click', ({ target }) => {
+  const link = target.closest('a');
+  if (link?.hash === location.hash && menuButton.getAttribute('aria-expanded') === 'true') {
+    setMenuOpen(false);
+    menuButton.focus();
+  }
+});
+document.querySelector('.sidebar').addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menuButton.getAttribute('aria-expanded') === 'true' && menuButton.getClientRects().length) {
+    setMenuOpen(false);
+    menuButton.focus();
+  }
 });
 window.addEventListener('hashchange', () => { if (data) render({ focus: true }); });
 

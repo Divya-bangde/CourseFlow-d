@@ -13,8 +13,11 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <aside class="sidebar">
-    <a href="#dashboard" class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span>CourseFlow<span class="brand-dot">.</span></a>
-    <nav class="navigation" aria-label="Main navigation">
+    <div class="sidebar-top">
+      <a href="#dashboard" class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span>CourseFlow<span class="brand-dot">.</span></a>
+      <button class="navigation-toggle" type="button" aria-controls="primary-navigation" aria-expanded="false"><span aria-hidden="true">☰</span> Menu</button>
+    </div>
+    <nav class="navigation" id="primary-navigation" aria-label="Main navigation">
       <a data-nav="dashboard" href="#dashboard"><span class="nav-icon" aria-hidden="true">▦</span>Dashboard</a>
       <a data-nav="catalog" href="#catalog"><span class="nav-icon" aria-hidden="true">◇</span>Course library</a>
       <a data-nav="learning" href="#learning"><span class="nav-icon" aria-hidden="true">▷</span>My learning</a>
