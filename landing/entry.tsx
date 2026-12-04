@@ -19,7 +19,11 @@ const catalog = COURSEFLOW_CATALOG;
 const cardStyles = {
   design: { accent: '#5a4ff0', icon: 'pen' },
   web: { accent: '#287d69', icon: 'type' },
-  analytics: { accent: '#a64a80', icon: 'chart' }
+  analytics: { accent: '#a64a80', icon: 'chart' },
+  python: { accent: '#287d69', icon: 'type' },
+  sql: { accent: '#a64a80', icon: 'chart' },
+  git: { accent: '#5656b7', icon: 'type' },
+  'ai-workflows': { accent: '#6744b6', icon: 'pen' }
 } as const;
 const previews: ProvablyCredential[] = catalog.map((course) => ({
   title: course.title,

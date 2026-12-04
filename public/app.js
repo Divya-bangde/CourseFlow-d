@@ -133,7 +133,7 @@ function dashboard() {
       [finished, 'Courses completed', '✧', 'orange']
     ].map(([value, label, symbol, theme]) => `<div class="panel stat"><span class="stat-icon ${theme}" aria-hidden="true">${symbol}</span><div><strong>${value}</strong><span>${label}</span></div></div>`).join('')}</section>
     <section class="panel guidance-strip"><div><h2>Need help choosing a course?</h2><p>Compare your options with the AI assistant or ask the admissions team for follow-up.</p></div><div class="button-row"><a class="button secondary" href="#assistant">Ask the AI assistant</a><a class="text-link" href="#guidance">Request guidance</a></div></section>
-    <div class="dashboard-grid"><section><div class="section-head"><div><h2>Course library</h2><p>Browse available courses</p></div><a class="text-link" href="#catalog">View all</a></div>${cards(data.courses.slice(0, 2))}</section>${activity()}</div>`;
+    <div class="dashboard-grid"><section><div class="section-head"><div><h2>Course library</h2><p>Recently added courses</p></div><a class="text-link" href="#catalog">View all</a></div>${cards(data.courses.slice(-2).reverse())}</section>${activity()}</div>`;
 }
 
 function catalogResults() {

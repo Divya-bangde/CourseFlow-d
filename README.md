@@ -7,7 +7,7 @@ CourseFlow is an **admissions and learning workspace** built with Node.js, Web-s
 ## Key Features
 
 - **Learning Workspace (`public/app.js`, `courses.js`)**
-  - Browse a built-in course library across Design, Development, and Data (`Design fundamentals`, `Web development essentials`, `Practical data analytics` — 9 lessons total).
+  - Browse seven courses and 21 lessons across Design, Development, Data, and AI. The library covers design, web development, data analytics, Python, SQL, Git and GitHub, and practical AI workflows.
   - Enroll in courses, bookmark saved courses, complete interactive knowledge-check quizzes, save per-lesson notes (up to 4,000 characters), and track progress on a 7-day study activity dashboard.
   - Quiz answers are stripped from `/api/bootstrap` and validated server-side via `/api/answer`.
 - **AI Course Assistant (`assistant.js`)**
