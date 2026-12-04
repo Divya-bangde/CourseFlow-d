@@ -12,3 +12,12 @@
 !schema.sql
 !public/
 !public/**
+!package.json
+!package-lock.json
+!tsconfig.json
+!landing/
+!landing/**
+!components/
+!components/**
+!scripts/
+!scripts/build-landing.mjs

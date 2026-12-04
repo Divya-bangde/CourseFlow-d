@@ -2,6 +2,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const assets = {
   '/': ['index.html', 'text/html; charset=utf-8'],
+  '/learn.html': ['learn.html', 'text/html; charset=utf-8'],
+  '/landing.js': ['landing.js', 'text/javascript; charset=utf-8'],
+  '/landing.css': ['landing.css', 'text/css; charset=utf-8'],
+  '/landing.js.LEGAL.txt': ['landing.js.LEGAL.txt', 'text/plain; charset=utf-8'],
+  '/plus-jakarta-sans.woff2': ['plus-jakarta-sans.woff2', 'font/woff2'],
+  '/plus-jakarta-sans.OFL.txt': ['plus-jakarta-sans.OFL.txt', 'text/plain; charset=utf-8'],
   '/favicon.png': ['favicon.png', 'image/png'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],

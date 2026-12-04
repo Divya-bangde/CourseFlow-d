@@ -1,6 +1,6 @@
 # CourseFlow
 
-CourseFlow is a zero-dependency full-stack **admissions and learning workspace** built with Node.js, Web-standard APIs, and SQLite / Cloudflare D1. It helps prospective learners explore courses, chat with a catalog-grounded AI course assistant, and submit guidance inquiries while giving admissions teams a protected follow-up queue with an automatic workflow audit log.
+CourseFlow is an **admissions and learning workspace** built with Node.js, Web-standard APIs, and SQLite / Cloudflare D1. Its React landing page introduces the course catalog and links to the learning workspace. Prospective learners can explore courses, chat with a catalog-grounded AI assistant, and submit guidance inquiries. Admissions teams can manage follow-up in a protected queue with an automatic workflow audit log.
 
 [Download the narrated assessment demo](https://github.com/Divya-bangde/courseflow/releases/download/v1.0.0/courseflow-demo.mp4) or follow the [walkthrough guide](docs/demo-guide.md).
 
@@ -68,15 +68,16 @@ The frontend (`public/`) communicates over JSON with a Web-standard API layer (`
 
 ## Run Locally
 
-Requires **Node.js 24 or later** (zero npm runtime dependencies) and optionally [Ollama](https://docs.ollama.com/) for local AI chat.
+Requires **Node.js 24 or later** and optionally [Ollama](https://docs.ollama.com/) for local AI chat.
 
 ```powershell
 ollama pull qwen3.5:4b
 Copy-Item .env.example .env
+npm ci
 npm start
 ```
 
-Set `ADMIN_ACCESS_CODE` in `.env` before signing in to **Admissions admin** (keep `.env` private). Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). Use `npm run dev` to auto-reload on source changes.
+Set `ADMIN_ACCESS_CODE` in `.env` before signing in to **Admissions admin** (keep `.env` private). Open [the local landing page](http://127.0.0.1:4173/) or [the dashboard](http://127.0.0.1:4173/learn.html#dashboard). Use `npm run dev` to restart on server source changes. Run `npm run build:landing` to rebuild the React and Tailwind assets after editing `landing/` or `components/ui/`.
 
 - **OpenAI**: set `AI_PROVIDER=openai`, `AI_MODEL=gpt-4.1-mini`, and `AI_API_KEY` in `.env`.
 - **Gemini**: set `AI_PROVIDER=gemini`, `AI_MODEL=gemini-3.5-flash-lite`, and `GEMINI_API_KEY` in `.env`. CourseFlow configures `thinkingLevel: "LOW"` and `responseSchema` for structured JSON recommendations ([Gemini thinking docs](https://ai.google.dev/gemini-api/docs/thinking)).
@@ -106,6 +107,7 @@ To preview the Worker and local D1 database with Wrangler:
 ```powershell
 npx wrangler@4 d1 execute DB --local --file schema.sql
 npx wrangler@4 d1 execute DB --local --file migrations/0001_students.sql
+npm run build:landing
 npx wrangler@4 dev
 ```
 

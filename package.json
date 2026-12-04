@@ -3,12 +3,30 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
+    "prestart": "npm run build:landing",
     "start": "node --env-file-if-exists=.env server.js",
+    "predev": "npm run build:landing",
     "dev": "node --env-file-if-exists=.env --watch server.js",
-    "build:sites": "node scripts/prepare-sites.mjs && npx --yes esbuild@0.25.12 .sites-build/entry.js --bundle --format=esm --outfile=dist/server/index.js",
+    "build:landing": "node scripts/build-landing.mjs && tailwindcss -i landing/styles.css -o public/landing.css --minify",
+    "build:sites": "npm run build:landing && node scripts/prepare-sites.mjs && esbuild .sites-build/entry.js --bundle --format=esm --outfile=dist/server/index.js",
+    "check:landing": "tsc --project tsconfig.json",
     "check": "node --check server.js && node --check worker.js && node --check api.js && node --check storage.js && node --check admissions.js && node --check students.js && node --check request-limits.js && node --check assistant.js && node --check courses.js && node --check public/app.js && node --check public/admissions.js",
     "test": "node --test"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.25.12",
+    "lucide-react": "^1.87.0",
+    "motion": "^15.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2"
   }
 }

@@ -8,3 +8,6 @@ output/
 .sites-build/
 dist/
 .vercel
+/public/landing.js
+/public/landing.css
+/public/landing.js.LEGAL.txt

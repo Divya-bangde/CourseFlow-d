@@ -36,6 +36,13 @@ if (!db.prepare('PRAGMA user_version').get().user_version) {
 const api = createApi(sqliteStorage(db), env);
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
+  ['/index.html', ['index.html', 'text/html']],
+  ['/learn.html', ['learn.html', 'text/html']],
+  ['/landing.js', ['landing.js', 'text/javascript']],
+  ['/landing.css', ['landing.css', 'text/css']],
+  ['/landing.js.LEGAL.txt', ['landing.js.LEGAL.txt', 'text/plain']],
+  ['/plus-jakarta-sans.woff2', ['plus-jakarta-sans.woff2', 'font/woff2']],
+  ['/plus-jakarta-sans.OFL.txt', ['plus-jakarta-sans.OFL.txt', 'text/plain']],
   ['/favicon.png', ['favicon.png', 'image/png']],
   ['/styles.css', ['styles.css', 'text/css']],
   ['/app.js', ['app.js', 'text/javascript']],
